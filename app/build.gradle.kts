@@ -22,6 +22,12 @@ android {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        debug {
+            // Own app ID so a debug build installs next to a release-signed one (the debug
+            // keystore would otherwise be rejected with INSTALL_FAILED_UPDATE_INCOMPATIBLE).
+            // The label comes from src/debug/res. Release and F-Droid builds are unaffected.
+            applicationIdSuffix = ".debug"
+        }
     }
 
     buildFeatures {
