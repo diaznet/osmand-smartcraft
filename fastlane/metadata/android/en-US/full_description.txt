@@ -9,6 +9,7 @@ SmartCraft for OsmAnd reads live engine data from a Mercury Marine SmartCraft ga
 <li>Oil pressure and block pressure</li>
 <li>Engine hours, fuel used and gear</li>
 <li>Fuel efficiency, calculated from engine fuel flow and the phone's GPS speed (km/L, L/100km, NM/L, L/NM or US mpg)</li>
+<li>Fuel remaining and range, from the engine's tank level and the tank capacity you enter</li>
 </ul>
 
 <b>Features</b>
