@@ -1,0 +1,9 @@
+New widgets:
+- Fuel Remaining: litres (or gallons) left, from the tank level and the tank capacity you enter in the app.
+- Range: how far that fuel takes you, using the efficiency averaged over the last 5 minutes.
+
+Both show "--" until you set a tank capacity. Calculated values are now marked "·" and "(est.)".
+
+The app screen is reorganised into sections and scrolls; unit buttons say what they apply to.
+
+Widgets are re-registered if OsmAnd refused them at first.

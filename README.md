@@ -48,6 +48,8 @@ https://github.com/user-attachments/assets/3f409dc6-4260-4583-a756-5dcba74a27a7
 | smartcraft_oil_temp | Oil temperature | °C / °F | BLE |
 | smartcraft_seawater_temp | Seawater temperature | °C / °F | BLE |
 | smartcraft_fuel_efficiency | Fuel efficiency (fuel flow ÷ GPS speed) | km/L / L/100km / NM/L / L/NM / mpg | Calculated (engine fuel flow + phone GPS) |
+| smartcraft_fuel_remaining | Fuel remaining in the tank | L / gal | Calculated (tank level + tank capacity) |
+| smartcraft_range | Range at the recent cruise efficiency | NM / km / mi | Calculated (fuel remaining + efficiency) |
 
 ## Prerequisites
 
@@ -93,6 +95,9 @@ git push origin v1.0.4
 - Targets OsmAnd free (`net.osmand`) or OsmAnd+ (`net.osmand.plus`). Use the target selector in the app (Auto / OsmAnd / OsmAnd+). Auto mode prefers OsmAnd+ if installed.
 - Units are configurable in the app: temperature (°C / °F), pressure (kPa / bar / PSI), fuel flow (L/h / gal/h) and fuel efficiency (km/L, L/100km, NM/L, L/NM or US mpg).
 - Fuel efficiency is calculated from the engine's fuel flow and the phone's GPS speed over ground, each averaged over the last 10 s. It shows `--` below 4 km/h (~2 kn), when GPS has no fix, or when the engine reports no fuel flow. Default unit: km/L.
+- Fuel remaining and range need the **tank capacity** entered in the app; without it both widgets show `--`. Fuel remaining is the engine's tank level applied to that capacity, so it is only as accurate as the boat's tank sender. Range multiplies it by the efficiency averaged over the last 5 minutes (not the instantaneous one), so it stays readable while slowing down or manoeuvring. It is an estimate, not a reserve calculation — keep your own safety margin.
+- Calculated metrics (fuel efficiency, fuel remaining, range) are marked with a `·` prefix on the value and `(est.)` in the widget title. Measured engine values are shown as-is. `--` is never prefixed.
+- Fuel volumes follow the fuel flow unit (L/h → L, gal/h → gal) and range follows the efficiency unit (km/L → km, NM/L → NM, mpg → mi), so there are no separate settings for them.
 - See [PROTOCOL.md](PROTOCOL.md) for BLE protocol details and reverse engineering notes.
 
 ## License

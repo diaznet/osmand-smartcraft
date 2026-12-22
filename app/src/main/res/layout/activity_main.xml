@@ -1,284 +1,465 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Single scrolling page, grouped into panels: status, connection, boat, units, diagnostics.
+     The root ScrollView is required: with the diagnostics section open the content is taller
+     than a phone screen. Because of it no child may use layout_weight for its height. -->
+<!-- NestedScrollView (from androidx.core, already a dependency) rather than ScrollView, so the
+     fixed-height log scroller inside Diagnostics cooperates with this one instead of fighting it. -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="32dp"
-    android:background="#1A1A2E">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="SmartCraft for OsmAnd"
-        android:textSize="24sp"
-        android:textStyle="bold"
-        android:textColor="#E0E0E0" />
-
-    <TextView
-        android:id="@+id/status_text"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="○ Stopped"
-        android:textSize="16sp"
-        android:textColor="#CCCCCC" />
-
-    <TextView
-        android:id="@+id/ble_status"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="BLE: idle"
-        android:textSize="14sp"
-        android:textColor="#888888" />
-
-    <TextView
-        android:id="@+id/osmand_status"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="OsmAnd: not connected"
-        android:textSize="14sp"
-        android:textColor="#888888" />
-
+    android:background="#1A1A2E"
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-
-        <Button
-            android:id="@+id/toggle_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Start" />
-
-        <TextView
-            android:id="@+id/open_osmand"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:text="Open OsmAnd ↗"
-            android:textSize="14sp"
-            android:textColor="#64B5F6"
-            android:clickable="true"
-            android:focusable="true" />
-
-    </LinearLayout>
-
-    <Switch
-        android:id="@+id/auto_start_switch"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:text="Auto-start when opening app"
-        android:textColor="#CCCCCC" />
-
-    <Switch
-        android:id="@+id/simulator_switch"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="Simulator mode (no BLE needed)"
-        android:textColor="#CCCCCC" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="OsmAnd target"
-            android:textSize="14sp"
-            android:textColor="#CCCCCC" />
-
-        <Spinner
-            android:id="@+id/osmand_target_spinner"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginStart="12dp" />
-
-    </LinearLayout>
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:text="Units"
-        android:textSize="14sp"
-        android:textStyle="bold"
-        android:textColor="#AAAAAA" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/temp_unit_btn"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:text="°C"
-            android:textSize="12sp"
-            android:minWidth="60dp" />
-
-        <Button
-            android:id="@+id/pressure_unit_btn"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginStart="8dp"
-            android:text="kPa"
-            android:textSize="12sp"
-            android:minWidth="60dp" />
-
-        <Button
-            android:id="@+id/flow_unit_btn"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginStart="8dp"
-            android:text="L/h"
-            android:textSize="12sp"
-            android:minWidth="60dp" />
-
-    </LinearLayout>
-
-    <Button
-        android:id="@+id/efficiency_unit_btn"
-        android:layout_width="wrap_content"
-        android:layout_height="36dp"
-        android:layout_marginTop="8dp"
-        android:textSize="12sp"
-        android:minWidth="60dp" />
-
-    <Switch
-        android:id="@+id/debug_switch"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:text="Show debug"
-        android:textColor="#CCCCCC" />
-
-    <Switch
-        android:id="@+id/file_log_switch"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Log to file (for diagnostics)"
-        android:textColor="#CCCCCC" />
-
-    <TextView
-        android:id="@+id/file_log_path"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textSize="10sp"
-        android:textColor="#666666"
-        android:visibility="gone" />
-
-    <LinearLayout
-        android:id="@+id/debug_panel"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginTop="8dp"
         android:orientation="vertical"
-        android:visibility="gone">
+        android:padding="20dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <Switch
-                android:id="@+id/filter_ble"
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="SmartCraft for OsmAnd"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:textColor="#E0E0E0" />
+
+            <TextView
+                android:id="@+id/version_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="BLE"
-                android:textSize="12sp"
-                android:textColor="#AAAAAA"
-                android:checked="true" />
-
-            <Switch
-                android:id="@+id/filter_aidl"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:text="AIDL"
-                android:textSize="12sp"
-                android:textColor="#AAAAAA"
-                android:checked="true" />
-
-            <Switch
-                android:id="@+id/filter_sim"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:text="SIM"
-                android:textSize="12sp"
-                android:textColor="#AAAAAA"
-                android:checked="true" />
-
-            <Switch
-                android:id="@+id/filter_data"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:text="DATA"
-                android:textSize="12sp"
-                android:textColor="#AAAAAA"
-                android:checked="true" />
+                android:layout_marginStart="8dp"
+                android:text=""
+                android:textSize="11sp"
+                android:textColor="#555555" />
 
         </LinearLayout>
 
-        <ScrollView
-            android:id="@+id/debug_scroll"
+        <!-- Status -->
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:layout_marginTop="4dp"
-            android:background="#0D0D1A">
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/section_bg"
+            android:orientation="vertical"
+            android:padding="16dp">
 
             <TextView
-                android:id="@+id/debug_log"
+                android:id="@+id/status_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="○ Stopped"
+                android:textSize="18sp"
+                android:textColor="#CCCCCC" />
+
+            <TextView
+                android:id="@+id/ble_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="BLE: idle"
+                android:textSize="13sp"
+                android:textColor="#888888" />
+
+            <TextView
+                android:id="@+id/osmand_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="OsmAnd: not connected"
+                android:textSize="13sp"
+                android:textColor="#888888" />
+
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:textSize="11sp"
-                android:textColor="#88CC88"
-                android:padding="8dp" />
+                android:layout_marginTop="14dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-        </ScrollView>
+                <Button
+                    android:id="@+id/toggle_button"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Start" />
 
-    </LinearLayout>
+                <TextView
+                    android:id="@+id/open_osmand"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:text="Open OsmAnd ↗"
+                    android:textSize="14sp"
+                    android:textColor="#64B5F6"
+                    android:clickable="true"
+                    android:focusable="true" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:gravity="center"
-        android:orientation="horizontal">
+            </LinearLayout>
 
-        <TextView
-            android:id="@+id/version_text"
-            android:layout_width="wrap_content"
+        </LinearLayout>
+
+        <!-- Connection -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text=""
-            android:textSize="11sp"
-            android:textColor="#555555" />
+            android:layout_marginTop="12dp"
+            android:background="@drawable/section_bg"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                style="@style/SectionHeader"
+                android:text="CONNECTION" />
+
+            <Switch
+                android:id="@+id/auto_start_switch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Auto-start when opening app"
+                android:textColor="#CCCCCC" />
+
+            <Switch
+                android:id="@+id/simulator_switch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Simulator mode (no BLE needed)"
+                android:textColor="#CCCCCC" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="OsmAnd target"
+                    android:textSize="14sp"
+                    android:textColor="#CCCCCC" />
+
+                <Spinner
+                    android:id="@+id/osmand_target_spinner"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="140dp" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <!-- Boat -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/section_bg"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                style="@style/SectionHeader"
+                android:text="BOAT" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Tank capacity"
+                    android:textSize="14sp"
+                    android:textColor="#CCCCCC" />
+
+                <EditText
+                    android:id="@+id/tank_capacity_input"
+                    android:layout_width="80dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:hint="0"
+                    android:importantForAutofill="no"
+                    android:inputType="numberDecimal"
+                    android:maxLength="6"
+                    android:textSize="14sp"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#777777" />
+
+                <TextView
+                    android:id="@+id/tank_capacity_unit"
+                    android:layout_width="32dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="L"
+                    android:textSize="14sp"
+                    android:textColor="#CCCCCC" />
+
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Needed for the Fuel Remaining and Range widgets"
+                android:textSize="11sp"
+                android:textColor="#888888" />
+
+        </LinearLayout>
+
+        <!-- Units -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/section_bg"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                style="@style/SectionHeader"
+                android:text="UNITS" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/UnitCaption"
+                        android:text="Temperature" />
+
+                    <Button
+                        android:id="@+id/temp_unit_btn"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:textAllCaps="false"
+                        android:text="°C"
+                        android:textSize="12sp" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/UnitCaption"
+                        android:text="Pressure" />
+
+                    <Button
+                        android:id="@+id/pressure_unit_btn"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:textAllCaps="false"
+                        android:text="kPa"
+                        android:textSize="12sp" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/UnitCaption"
+                        android:text="Fuel flow" />
+
+                    <Button
+                        android:id="@+id/flow_unit_btn"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:textAllCaps="false"
+                        android:text="L/h"
+                        android:textSize="12sp" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/UnitCaption"
+                        android:text="Efficiency" />
+
+                    <Button
+                        android:id="@+id/efficiency_unit_btn"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:textAllCaps="false"
+                        android:textSize="12sp" />
+
+                </LinearLayout>
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="2"
+                    android:layout_marginStart="8dp" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <!-- Diagnostics (collapsed by default) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/section_bg"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/diagnostics_header"
+                style="@style/SectionHeader"
+                android:layout_width="match_parent"
+                android:text="▸  DIAGNOSTICS"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <LinearLayout
+                android:id="@+id/debug_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <Switch
+                    android:id="@+id/file_log_switch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Log to file (for diagnostics)"
+                    android:textColor="#CCCCCC" />
+
+                <TextView
+                    android:id="@+id/file_log_path"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textSize="10sp"
+                    android:textColor="#666666"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <Switch
+                        android:id="@+id/filter_ble"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="BLE"
+                        android:textSize="12sp"
+                        android:textColor="#AAAAAA"
+                        android:checked="true" />
+
+                    <Switch
+                        android:id="@+id/filter_aidl"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:text="AIDL"
+                        android:textSize="12sp"
+                        android:textColor="#AAAAAA"
+                        android:checked="true" />
+
+                    <Switch
+                        android:id="@+id/filter_sim"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:text="SIM"
+                        android:textSize="12sp"
+                        android:textColor="#AAAAAA"
+                        android:checked="true" />
+
+                    <Switch
+                        android:id="@+id/filter_data"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:text="DATA"
+                        android:textSize="12sp"
+                        android:textColor="#AAAAAA"
+                        android:checked="true" />
+
+                </LinearLayout>
+
+                <ScrollView
+                    android:id="@+id/debug_scroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="260dp"
+                    android:layout_marginTop="4dp"
+                    android:nestedScrollingEnabled="true"
+                    android:background="#0D0D1A">
+
+                    <TextView
+                        android:id="@+id/debug_log"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:textSize="11sp"
+                        android:textColor="#88CC88"
+                        android:padding="8dp" />
+
+                </ScrollView>
+
+            </LinearLayout>
+
+        </LinearLayout>
 
         <TextView
             android:id="@+id/github_link"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="16dp"
             android:text="GitHub"
             android:textSize="11sp"
             android:textColor="#64B5F6"
@@ -287,4 +468,4 @@
 
     </LinearLayout>
 
-</LinearLayout>
+</androidx.core.widget.NestedScrollView>

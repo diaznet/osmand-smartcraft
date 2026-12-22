@@ -17,6 +17,13 @@ class OsmAndBridge(private val context: Context) {
         const val OSMAND_PACKAGE_FREE = "net.osmand"
         const val OSMAND_PACKAGE_PLUS = "net.osmand.plus"
         private const val AIDL_ACTION = "net.osmand.aidl.OsmandAidlService"
+
+        /** Widget title; calculated (derived) metrics get an "(est.)" suffix. */
+        fun menuTitle(title: String, derived: Boolean): String = if (derived) "$title (est.)" else title
+
+        /** Widget value; calculated (derived) metrics get a "·" prefix, but the "--" placeholder is never prefixed. */
+        fun displayText(text: String, derived: Boolean): String =
+            if (derived && text.isNotBlank() && text != "--") "·$text" else text
     }
 
     private var osmAndApi: IOsmAndAidlInterface? = null
@@ -30,6 +37,13 @@ class OsmAndBridge(private val context: Context) {
     var connected = false
         private set
 
+    /** False until OsmAnd has accepted every widget — see [registerWidgets]. */
+    @Volatile
+    var widgetsRegistered = false
+        private set
+
+    private var registrationAttempts = 0
+
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             osmAndApi = IOsmAndAidlInterface.Stub.asInterface(service)
@@ -42,6 +56,7 @@ class OsmAndBridge(private val context: Context) {
         override fun onServiceDisconnected(name: ComponentName?) {
             osmAndApi = null
             connected = false
+            widgetsRegistered = false
             val flavor = if (resolvedPackage == OSMAND_PACKAGE_PLUS) "OsmAnd+" else "OsmAnd"
             log("Disconnected from $flavor")
         }
@@ -80,6 +95,8 @@ class OsmAndBridge(private val context: Context) {
     fun connect() {
         val pkg = resolvePackage()
         resolvedPackage = pkg
+        widgetsRegistered = false
+        registrationAttempts = 0
         val flavor = if (pkg == OSMAND_PACKAGE_PLUS) "OsmAnd+" else "OsmAnd"
         val mode = unitPrefs.osmAndTarget.name
         log("Target: $flavor ($pkg) [mode=$mode]")
@@ -120,6 +137,7 @@ class OsmAndBridge(private val context: Context) {
             removeWidgets()
             context.unbindService(serviceConnection)
             connected = false
+            widgetsRegistered = false
         }
     }
 
@@ -149,7 +167,7 @@ class OsmAndBridge(private val context: Context) {
         log("All widgets cleared")
     }
 
-    private data class WidgetDef(val id: String, val title: String, val dayIcon: String, val nightIcon: String)
+    private data class WidgetDef(val id: String, val title: String, val dayIcon: String, val nightIcon: String, val derived: Boolean = false)
 
     private val widgetDefs = listOf(
         WidgetDef("smartcraft_rpm", "RPM", "widget_obd_engine_speed_day", "widget_obd_engine_speed_night"),
@@ -164,20 +182,44 @@ class OsmAndBridge(private val context: Context) {
         WidgetDef("smartcraft_block_pressure", "Block Pressure", "widget_obd_fuel_pressure_day", "widget_obd_fuel_pressure_night"),
         WidgetDef("smartcraft_oil_temp", "Oil Temp", "widget_obd_temperature_coolant_day", "widget_obd_temperature_coolant_night"),
         WidgetDef("smartcraft_seawater_temp", "Sea Temp", "widget_obd_temperature_coolant_day", "widget_obd_temperature_coolant_night"),
-        WidgetDef("smartcraft_fuel_efficiency", "Fuel Efficiency", "widget_obd_fuel_consumption_day", "widget_obd_fuel_consumption_night"),
+        WidgetDef("smartcraft_fuel_efficiency", "Fuel Efficiency", "widget_obd_fuel_consumption_day", "widget_obd_fuel_consumption_night", derived = true),
+        WidgetDef("smartcraft_fuel_remaining", "Fuel Remaining", "widget_obd_fuel_remaining_day", "widget_obd_fuel_remaining_night", derived = true),
+        WidgetDef("smartcraft_range", "Range", "widget_obd_fuel_consumption_day", "widget_obd_fuel_consumption_night", derived = true),
     )
 
-    private fun registerWidgets() {
+    /**
+     * OsmAnd rejects widget registration while its map screen does not exist, and binding with
+     * BIND_AUTO_CREATE only starts its process — so a service started before OsmAnd was opened
+     * would otherwise never get its widgets in, and every later update would return false.
+     *
+     * @return true when OsmAnd accepted every widget.
+     */
+    private fun registerWidgets(): Boolean {
+        var accepted = 0
         widgetDefs.forEachIndexed { i, def ->
             try { osmAndApi?.removeMapWidget(RemoveMapWidgetParams(def.id)) } catch (_: Exception) {}
-            val widget = AMapWidget(def.id, def.dayIcon, def.title, def.dayIcon, def.nightIcon, "--", "", i + 1, null)
+            val widget = AMapWidget(def.id, def.dayIcon, menuTitle(def.title, def.derived), def.dayIcon, def.nightIcon, displayText("--", def.derived), "", i + 1, null)
             try {
-                val result = osmAndApi?.addMapWidget(AddMapWidgetParams(widget))
-                log("addMapWidget(${def.id}) = $result")
+                if (osmAndApi?.addMapWidget(AddMapWidgetParams(widget)) == true) accepted++
             } catch (e: Exception) {
                 log("FAILED addWidget ${def.id}: ${e.message}")
             }
         }
+        registrationAttempts++
+        widgetsRegistered = accepted == widgetDefs.size
+        if (widgetsRegistered) {
+            log("Registered ${widgetDefs.size} widgets (attempt $registrationAttempts)")
+        } else {
+            log("OsmAnd accepted $accepted/${widgetDefs.size} widgets (attempt $registrationAttempts) — " +
+                "its map screen is probably not open yet, retrying")
+        }
+        return widgetsRegistered
+    }
+
+    /** Retries a registration that OsmAnd refused. Called periodically while the service runs. */
+    fun ensureWidgetsRegistered() {
+        if (!connected || widgetsRegistered) return
+        registerWidgets()
     }
 
     private fun removeWidgets() {
@@ -217,6 +259,20 @@ class OsmAndBridge(private val context: Context) {
         updateWidget("smartcraft_fuel_efficiency", value, unit, 13)
     }
 
+    /**
+     * Derived metrics from the tank level, the configured capacity and [kmPerL].
+     * Pushed on the same 1 s timer as the efficiency rather than per BLE notification.
+     * [kmPerL] should be a longer-window average so the range does not blank out at idle.
+     */
+    fun updateFuelRemainingAndRange(fuelLevelPct: Float?, kmPerL: Float?) {
+        if (!connected) return
+        val litres = FuelRange.litresRemaining(unitPrefs.tankCapacityL, fuelLevelPct)
+        val (fuelValue, fuelUnit) = unitPrefs.formatVolume(litres)
+        updateWidget("smartcraft_fuel_remaining", fuelValue, fuelUnit, 14)
+        val (rangeValue, rangeUnit) = unitPrefs.formatDistance(FuelRange.rangeKm(litres, kmPerL))
+        updateWidget("smartcraft_range", rangeValue, rangeUnit, 15)
+    }
+
     private fun gearText(raw: Int): String = when {
         raw == 0 -> "N"
         raw == 1 -> "F"
@@ -233,13 +289,16 @@ class OsmAndBridge(private val context: Context) {
 
     private fun updateWidget(id: String, text: String, desc: String, order: Int) {
         val def = widgetDefs.find { it.id == id } ?: return
-        val widget = AMapWidget(id, def.dayIcon, def.title, def.dayIcon, def.nightIcon, text, desc, order, null)
+        val shown = displayText(text, def.derived)
+        val widget = AMapWidget(id, def.dayIcon, menuTitle(def.title, def.derived), def.dayIcon, def.nightIcon, shown, desc, order, null)
         try {
             val result = osmAndApi?.updateMapWidget(UpdateMapWidgetParams(widget))
-            if (logCounter++ % 7 == 0) log("updateWidget($id)=$result text=$text")
+            // Log what the widget shows, so logs sent in for diagnosis match the screen.
+            if (logCounter++ % 7 == 0) log("updateWidget($id)=$result text=$shown")
         } catch (e: android.os.DeadObjectException) {
             log("OsmAnd died, reconnecting...")
             connected = false
+            widgetsRegistered = false
             osmAndApi = null
             reconnect()
         } catch (e: Exception) {

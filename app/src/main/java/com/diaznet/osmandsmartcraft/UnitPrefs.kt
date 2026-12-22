@@ -10,6 +10,10 @@ class UnitPrefs(context: Context) {
     enum class FlowUnit { LPH, GPH }
     enum class OsmAndTarget { AUTO, OSMAND, OSMAND_PLUS }
 
+    /** Volume and distance are not stored: they follow the fuel flow and efficiency units. */
+    enum class VolumeUnit(val label: String) { LITRE("L"), US_GALLON("gal") }
+    enum class DistanceUnit(val label: String) { KM("km"), NM("NM"), MILE("mi") }
+
     /** [label] is both the displayed unit and the stored pref value. */
     enum class EfficiencyUnit(val label: String) {
         KM_PER_L("km/L"), L_PER_100KM("L/100km"), NM_PER_L("NM/L"), L_PER_NM("L/NM"), MPG_US("mpg")
@@ -54,6 +58,23 @@ class UnitPrefs(context: Context) {
         }
         set(v) = prefs.edit().putString("efficiency_unit", v.label).apply()
 
+    /** Usable tank capacity in litres, 0 when the user has not entered one. */
+    var tankCapacityL: Float
+        get() = prefs.getFloat("tank_capacity_l", 0f)
+        set(v) = prefs.edit().putFloat("tank_capacity_l", v.coerceAtLeast(0f)).apply()
+
+    /** Fuel volumes are shown in gallons whenever fuel flow is, so there is no separate setting. */
+    val volumeUnit: VolumeUnit
+        get() = if (flowUnit == FlowUnit.GPH) VolumeUnit.US_GALLON else VolumeUnit.LITRE
+
+    /** Range follows the distance implied by the efficiency unit. */
+    val distanceUnit: DistanceUnit
+        get() = when (efficiencyUnit) {
+            EfficiencyUnit.NM_PER_L, EfficiencyUnit.L_PER_NM -> DistanceUnit.NM
+            EfficiencyUnit.MPG_US -> DistanceUnit.MILE
+            EfficiencyUnit.KM_PER_L, EfficiencyUnit.L_PER_100KM -> DistanceUnit.KM
+        }
+
     fun formatTemp(celsius: Float): Pair<String, String> = when (tempUnit) {
         TempUnit.CELSIUS -> "%.0f".format(celsius) to "°C"
         TempUnit.FAHRENHEIT -> "%.0f".format(celsius * 9f / 5f + 32f) to "°F"
@@ -76,5 +97,17 @@ class UnitPrefs(context: Context) {
         val value = FuelEfficiency.convert(kmPerL, unit)
         val pattern = if (unit == EfficiencyUnit.NM_PER_L || unit == EfficiencyUnit.L_PER_NM) "%.2f" else "%.1f"
         return pattern.format(value) to unit.label
+    }
+
+    fun formatVolume(litres: Float?): Pair<String, String> {
+        val unit = volumeUnit
+        if (litres == null) return "--" to unit.label
+        return "%.1f".format(FuelRange.convertVolume(litres, unit)) to unit.label
+    }
+
+    fun formatDistance(km: Float?): Pair<String, String> {
+        val unit = distanceUnit
+        if (km == null) return "--" to unit.label
+        return "%.1f".format(FuelRange.convertDistance(km, unit)) to unit.label
     }
 }

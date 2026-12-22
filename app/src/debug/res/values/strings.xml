@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Overrides the main source set so the debug build is distinguishable in the launcher
+         when it is installed alongside a release build. -->
+    <string name="app_name">SmartCraft (debug)</string>
+</resources>

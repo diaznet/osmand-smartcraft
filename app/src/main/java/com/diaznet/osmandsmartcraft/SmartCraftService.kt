@@ -34,6 +34,12 @@ class SmartCraftService : Service() {
         private const val MAX_RECONNECT_DELAY_MS = 30_000L
         private const val EFFICIENCY_WINDOW_MS = 10_000L
 
+        /** Longer window backing the range widget — see startEfficiencyMonitor(). */
+        private const val CRUISE_WINDOW_MS = 300_000L
+
+        /** Widget registration is retried every 5 s (the loop below ticks once per second). */
+        private const val REGISTRATION_RETRY_TICKS = 5
+
         @Volatile var isRunning = false; private set
         @Volatile var simulatorMode = false
         @Volatile var osmAndConnected = false; private set
@@ -100,6 +106,8 @@ class SmartCraftService : Service() {
     @Volatile private var simSpeedKmh: Float? = null
     private val flowAverage = RollingAverage(EFFICIENCY_WINDOW_MS)
     private val speedAverage = RollingAverage(EFFICIENCY_WINDOW_MS)
+    private val cruiseEfficiency = RollingAverage(CRUISE_WINDOW_MS)
+    private val unitPrefs by lazy { UnitPrefs(this) }
 
     private val dataCharUuids = listOf(
         SmartCraftParser.RPM_UUID, SmartCraftParser.COOLANT_TEMP_UUID,
@@ -122,7 +130,16 @@ class SmartCraftService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForegroundWithTypes()
         osmAndBridge.connect()
-        scope.launch { while (isActive) { osmAndConnected = osmAndBridge.isOsmAndConnected(); delay(1000) } }
+        // Mirrors the OsmAnd connection into the static state, and retries a widget registration
+        // that OsmAnd refused because its map screen did not exist yet.
+        scope.launch {
+            var tick = 0
+            while (isActive) {
+                osmAndConnected = osmAndBridge.isOsmAndConnected()
+                if (tick++ % REGISTRATION_RETRY_TICKS == 0) osmAndBridge.ensureWidgetsRegistered()
+                delay(1000)
+            }
+        }
 
         if (simulatorMode) {
             bleStatus = "Simulator"
@@ -198,6 +215,9 @@ class SmartCraftService : Service() {
      * Every second, samples the latest fuel flow (only while BLE data is fresh) and GPS speed
      * into 10 s rolling averages and pushes km/L. Sampling on a timer rather than per
      * notification keeps the average valid even if the gateway only notifies on change.
+     *
+     * Also pushes the fuel remaining and range, which are derived from the same data plus the
+     * configured tank capacity.
      */
     private fun startEfficiencyMonitor() {
         scope.launch {
@@ -215,10 +235,24 @@ class SmartCraftService : Service() {
                 val avgSpeed = speedAverage.average(now)
                 val kmPerL = FuelEfficiency.kmPerLiter(flow, avgSpeed)
                 osmAndBridge.updateEfficiency(kmPerL)
+
+                // Range uses a longer window so it stays meaningful while slowing down or
+                // manoeuvring, where the instantaneous efficiency is null by design.
+                kmPerL?.let { cruiseEfficiency.add(it, now) }
+                val cruiseKmPerL = cruiseEfficiency.average(now)
+                val fuelLevel = if (engineFresh) latestData.fuelLevelPct else null
+                osmAndBridge.updateFuelRemainingAndRange(fuelLevel, cruiseKmPerL)
+
                 if (tick++ % 10 == 0) {
                     log("DATA", "Efficiency: flow=${flow?.let { "%.2f".format(it) } ?: "--"} L/h " +
                         "speed=${avgSpeed?.let { "%.1f".format(it) } ?: "--"} km/h " +
                         "→ ${kmPerL?.let { "%.2f".format(it) } ?: "--"} km/L")
+                    val tankL = unitPrefs.tankCapacityL
+                    val litres = FuelRange.litresRemaining(tankL, fuelLevel)
+                    log("DATA", "Range: tank=${"%.0f".format(tankL)} L level=${fuelLevel?.let { "%.0f".format(it) } ?: "--"}% " +
+                        "→ ${litres?.let { "%.1f".format(it) } ?: "--"} L " +
+                        "× ${cruiseKmPerL?.let { "%.2f".format(it) } ?: "--"} km/L " +
+                        "= ${FuelRange.rangeKm(litres, cruiseKmPerL)?.let { "%.1f".format(it) } ?: "--"} km")
                 }
             }
         }

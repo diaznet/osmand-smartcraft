@@ -24,20 +24,22 @@ Phone GPS ──LocationManager──▶ SpeedProvider ──▶ SmartCraftServi
 
 | Path | Purpose |
 |---|---|
-| `app/src/main/java/com/diaznet/osmandsmartcraft/MainActivity.kt` | Only UI. Start/stop button, auto-start, simulator toggle, OsmAnd target spinner (Auto/OsmAnd/OsmAnd+), unit buttons, debug log panel with category filters, file-logging toggle, version + GitHub link. Handles runtime permissions. |
+| `app/src/main/java/com/diaznet/osmandsmartcraft/MainActivity.kt` | Only UI. Start/stop button, auto-start, simulator toggle, OsmAnd target spinner (Auto/OsmAnd/OsmAnd+), unit buttons (with captions), tank capacity field, collapsible Diagnostics section (header click → `setDiagnosticsExpanded`, which also gates the 500 ms log refresh; it replaced the old "Show debug" switch) holding the file-logging toggle and the debug log with category filters, version + GitHub link. Handles runtime permissions. |
 | `.../SmartCraftService.kt` | Foreground service (`connectedDevice|location` types). BLE scan → GATT connect → enable stream → subscribe notifications → parse → push to OsmAnd. Also: fuel-efficiency loop, simulator, staleness monitor, reconnect/backoff, wake lock, RSSI polling, notification, and the global debug logger. |
 | `.../SmartCraftParser.kt` | `SmartCraftData` (immutable data class holding all metrics in SI-ish base units) and `SmartCraftParser` (UUID constants + stateful per-characteristic decode). Pure JVM — unit-testable. |
-| `.../OsmAndBridge.kt` | Binds to OsmAnd's AIDL service, registers the 13 widgets, formats values with `UnitPrefs`, updates widgets, handles `DeadObjectException` by rebinding. Holds widget definitions (IDs, titles, icons). |
-| `.../UnitPrefs.kt` | Thin wrapper over `SharedPreferences("smartcraft")` for units and OsmAnd target, plus `formatTemp/formatPressure/formatFlow/formatEfficiency` → `Pair<value, unitLabel>`. |
+| `.../OsmAndBridge.kt` | Binds to OsmAnd's AIDL service, registers the 15 widgets, formats values with `UnitPrefs`, updates widgets, handles `DeadObjectException` by rebinding. Holds widget definitions (IDs, titles, icons). |
+| `.../UnitPrefs.kt` | Thin wrapper over `SharedPreferences("smartcraft")` for units and OsmAnd target, plus the tank capacity, and `formatTemp/formatPressure/formatFlow/formatEfficiency/formatVolume/formatDistance` → `Pair<value, unitLabel>`. |
 | `.../SpeedProvider.kt` | GPS speed over ground via `LocationManager.GPS_PROVIDER` (1 s updates, main looper, `LocationListenerCompat`). `currentSpeedKmh()` returns null if the last fix is older than 5 s. |
 | `.../FuelEfficiency.kt` | Pure math: `kmPerLiter(flowLph, speedKmh)` (null below `MIN_SPEED_KMH` = 4 km/h or flow ≤ 0) and `convert(kmPerL, EfficiencyUnit)`. Unit-testable. |
+| `.../FuelRange.kt` | Pure math: `litresRemaining(tankCapacityL, fuelLevelPct)` (null when capacity ≤ 0 or level < `MIN_LEVEL_PCT`), `rangeKm(litres, kmPerL)`, plus volume/distance conversions. Unit-testable. |
 | `.../RollingAverage.kt` | Time-windowed mean used to smooth fuel flow and speed. Not thread-safe (only touched from the efficiency coroutine). Unit-testable. |
 | `app/src/main/aidl/net/osmand/aidl/**` | Minimal hand-written copy of OsmAnd's AIDL interface (only what we need). |
 | `app/src/main/java/net/osmand/aidl/mapwidget/*.java` | Hand-written Parcelables matching OsmAnd's wire format (`AMapWidget`, `Add/Update/RemoveMapWidgetParams`). |
-| `app/src/main/res/layout/activity_main.xml` | Single LinearLayout screen, dark theme colors hardcoded. |
+| `app/src/main/res/layout/activity_main.xml` | Single screen: root `ScrollView` → vertical `LinearLayout` of panels (Status, Connection, Boat, Units, Diagnostics) backed by `res/drawable/section_bg.xml`, with the `SectionHeader`/`UnitCaption` styles from `res/values/themes.xml`. Dark theme colors hardcoded. **No child may use `layout_weight` for its height** (it is inside a `ScrollView`), which is why `debug_scroll` has a fixed 260dp height. Unit buttons set `textAllCaps="false"` so they read `kPa`/`L/h`, not `KPA`/`L/H`. |
 | `app/src/test/.../SmartCraftParserTest.kt` | JUnit4 tests for parser decoding and state accumulation. |
 | `app/src/test/.../UnitConversionTest.kt` | Checks conversion *formulas* only (duplicates math; does not call `UnitPrefs`). |
-| `app/src/test/.../FuelEfficiencyTest.kt`, `RollingAverageTest.kt` | Efficiency calculation/conversions and averaging window. |
+| `app/src/test/.../FuelEfficiencyTest.kt`, `FuelRangeTest.kt`, `RollingAverageTest.kt` | Efficiency calculation/conversions, fuel remaining/range, and averaging window. |
+| `IDEAS.md` | Feature/metric backlog with code pointers. Not a roadmap; update the status table when an item ships. |
 | `app/lint-baseline.xml` | Lint baseline; existing warnings are accepted. |
 | `.github/workflows/ci.yml` | On push to `releasecandidate/**` and PRs to `main`: test → lint → assembleDebug → upload APK. |
 | `.github/workflows/release.yml` | On tag `v*`: test → assembleRelease → sign (if secrets) → GitHub Release. |
@@ -59,7 +61,8 @@ Phone GPS ──LocationManager──▶ SpeedProvider ──▶ SmartCraftServi
 - No instrumented tests exist (`androidTest` deps are declared but there is no source set).
 - To exercise the app without a boat, enable **Simulator mode** in the UI: it generates sine-wave data (including a simulated 10–40 km/h speed for the efficiency widget; GPS is not used) once per second and pushes it to OsmAnd (still needs OsmAnd installed; data is only pushed once OsmAnd is bound).
 - Device testing: `./gradlew installDebug` installs on the connected device/emulator (Gradle finds `adb` via `local.properties`; `adb` is at `<sdk>/platform-tools/adb` and may not be on PATH). Launch with `adb shell am start -n com.diaznet.osmandsmartcraft/.MainActivity`. Then in the app: Simulator mode → Start; in OsmAnd: Menu → Configure Screen → enable the SmartCraft widgets.
-  - `[AIDL] addMapWidget(...) = false` / `updateWidget(...)=false` means OsmAnd rejected the call — typically because OsmAnd isn't fully initialized (e.g. it is crash-looping). Check that OsmAnd runs on its own before debugging this app.
+  - `[AIDL] OsmAnd accepted 0/15 widgets … retrying` means OsmAnd rejected registration; it is retried every 5 s and normally succeeds once OsmAnd's map screen has been opened at least once for that app ID. Persistent `updateWidget(...)=false` after `Registered 15 widgets` means OsmAnd isn't fully initialized (e.g. it is crash-looping) — check that OsmAnd runs on its own before debugging this app.
+  - A debug build installs as `com.diaznet.osmandsmartcraft.debug` (`applicationIdSuffix`, label "SmartCraft (debug)") so it can sit next to a release-signed install; without it, `installDebug` fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. OsmAnd treats it as a separate connected app, so the first registration needs OsmAnd's map open. Run only one of the two builds at a time — they share widget IDs.
   - **OsmAnd is unreliable on emulators.** Observed on a Pixel Tablet API 35 AVD with `ro.hardware.egl=emulation`: OsmAnd 5.4.6 crashes with SIGSEGV in `OpenGLThread` (unbounded recursion in `GPUAPI_OpenGL::ProgramVariablesLookupContext::lookupLocation`), and OsmAnd+ with SIGILL at startup — both with this app stopped. Prefer a physical phone (also required for BLE), or change the AVD graphics mode / use a phone API 34 image. Crash logs: `adb logcat -b crash`.
   - An older build with a different app ID (`com.smartcraft.osmand`) may exist on test devices; it also pushes widgets to OsmAnd — uninstall it to avoid confusion. It shows the label "SmartCraft OsmAnd"; the current app is labelled "SmartCraft for OsmAnd" and shows `v<versionName>` at the bottom of its screen.
   - Real GPS without a boat: disable simulator; efficiency stays `--` without engine data (expected), but the log should show `GPS speed updates started`. Emulator location routes (Extended controls → Location) can feed speed.
@@ -77,7 +80,7 @@ The release version lives in **`gradle.properties`** (`appVersionName=X.Y.Z`, `a
 
 - Work happens on `releasecandidate/vX.Y.Z` branches (CI runs on push), merged into `main` via PR.
 - Release = bump `gradle.properties` + changelog, then push tag `vX.Y.Z` on `main`. Existing tags: v1.0.1–v1.0.3 (they used commit-count versionCodes ≤ 6; 1.0.4 = 10004).
-- Distributed on F-Droid (built from source by F-Droid from the tag, metadata in `fdroiddata` at `metadata/com.diaznet.osmandsmartcraft.yml`, `UpdateCheckMode: Tags`). Keep the build free of proprietary dependencies and network access.
+- **Not yet on F-Droid.** Verified 2026-12-22: no listing, no `metadata/com.diaznet.osmandsmartcraft.yml` in `fdroiddata`, no pending MR or RFP issue. The repo is *prepared* for submission (Apache-2.0, FOSS deps only, fastlane listing, version literals in `gradle.properties` for the update checker). Releases currently reach users as signed APKs from GitHub Releases. Keep the build free of proprietary dependencies and network access so inclusion stays possible.
 - Release signing uses secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD` and variable `KEY_ALIAS`; if absent, only the unsigned APK is released.
 
 ## How it works (runtime flow)
@@ -93,7 +96,7 @@ The release version lives in **`gradle.properties`** (`appVersionName=X.Y.Z`, `a
 3. **Services discovered** → write `0x0D 0x01` to Module Service char `00000001-…-ec55f9f5b963` to enable the data stream.
 4. **onCharacteristicWrite** (for that char) → start subscription chain.
 5. **Subscription chain**: for each of the 12 data UUIDs in `dataCharUuids`, `setCharacteristicNotification` + write CCCD `0x2902`; the next one is triggered from `onDescriptorWrite` (Android allows only one outstanding GATT op). When done → status `Receiving`, start RSSI polling every 5 s.
-6. **onCharacteristicChanged** → update `lastDataTimestamp`, log hex under `[DATA]`, `parser.parseCharacteristic(uuid, bytes)`, `osmAndBridge.updateData(parsed)` (every notification pushes all 12 engine widgets; the efficiency widget has its own 1 s loop).
+6. **onCharacteristicChanged** → update `lastDataTimestamp`, log hex under `[DATA]`, `parser.parseCharacteristic(uuid, bytes)`, `osmAndBridge.updateData(parsed)` (every notification pushes all 12 engine widgets; the efficiency, fuel-remaining and range widgets have their own 1 s loop).
 7. **Staleness**: every 2 s, if no data for 10 s → `pushStale()` sets all widgets to `--`.
 8. **Disconnect**: `scheduleReconnect` — for status `0` (success), `8` (timeout) or `19` (remote terminated) with a known device, rely on GATT `autoConnect` ("Waiting for gateway"). Otherwise close GATT and rescan with exponential backoff 3s → 6s → 12s → 24s (cap 30 s); `reconnectAttempt` resets on connect.
 
@@ -103,7 +106,15 @@ The release version lives in **`gradle.properties`** (`appVersionName=X.Y.Z`, `a
 - Result is `null` → widget shows `--` when speed < 4 km/h (~2 kn), no GPS fix within 5 s, or flow ≤ 0.
 - Base unit km/L; display unit from `UnitPrefs.efficiencyUnit` (default **km/L**; also L/100km, NM/L, L/NM, US mpg), cycled by the efficiency button in `MainActivity`.
 - `latestData` is set from `parser.parseCharacteristic` in BLE mode and from the generated data in simulator mode. Efficiency is not part of `SmartCraftData` and is not pushed by `updateData()`.
-- Accuracy depends on the fuel flow conversion (`raw / 100000 m³/h`), which has not been validated against a reference gauge.
+- Accuracy depends on the fuel flow conversion (`raw / 100000 m³/h`), which has not been validated against a reference gauge. This affects the range widget too.
+
+### Fuel remaining and range (derived metrics)
+- Pushed from the same 1 s loop via `osmAndBridge.updateFuelRemainingAndRange(fuelLevelPct, cruiseAvgKmPerL)`, not from `updateData()` — they are derived, and `updateData` fires on every notification (~12/s).
+- `UnitPrefs.tankCapacityL` (pref `tank_capacity_l`, litres, 0 = unset) is entered in the UI. Capacity 0 or a tank level below `FuelRange.MIN_LEVEL_PCT` (0.1 %) → `--`; 0 % is treated as "no reading yet" rather than an empty tank, because every `SmartCraftData` field defaults to 0.
+- The fuel level is only passed when engine data is fresh (same `STALE_TIMEOUT_MS` check as the efficiency), otherwise `--`.
+- Range uses a **separate 5 min `RollingAverage` (`CRUISE_WINDOW_MS`) of valid km/L samples**, not the instantaneous efficiency, so it does not blank out every time speed drops below `MIN_SPEED_KMH`.
+- **Volume and distance units are derived, not stored**: `UnitPrefs.volumeUnit` follows `flowUnit` (GPH → US gal) and `UnitPrefs.distanceUnit` follows `efficiencyUnit` (NM/L & L/NM → NM, mpg → mi, else km). Adding a dedicated pref would need new UI; this keeps the units row unchanged.
+- The tank capacity field in `MainActivity` stores litres but displays gallons when the flow unit does, so `renderTankCapacity()` re-runs from `updateUnitButtonLabels()`; `suppressTankWatcher` prevents the `TextWatcher` from writing back while the field is being re-rendered.
 
 ### Protocol decoding (`SmartCraftParser`)
 Every characteristic value is **UInt16 little-endian at byte offset 2**; payloads shorter than 4 bytes decode to 0. The parser keeps a running `SmartCraftData` and returns a `copy()` with one field updated. Unknown UUIDs leave state unchanged. UUID comparison is on the lowercased string.
@@ -129,14 +140,18 @@ Full UUID pattern: `0000XXXX-0000-1000-8000-ec55f9f5b963`. Channels `010e`–`01
 - Target package: `net.osmand` (free) or `net.osmand.plus`; **Auto** prefers OsmAnd+ if installed. Resolved at `connect()` time only — changing the spinner while running takes effect on the next service start. `MainActivity` duplicates the same resolution logic for the "Open OsmAnd" link and labels.
 - Binds explicitly to component `<pkg>/net.osmand.aidl.OsmandAidlService`, falling back to implicit action `net.osmand.aidl.OsmandAidlService` + `setPackage`. The manifest `<queries>` block is required for package visibility on API 30+.
 - On bind: for each widget, `removeMapWidget` then `addMapWidget` with text `--` and `order = index + 1`. Users must still enable widgets in OsmAnd (Configure Screen).
-- `updateData` formats values via `UnitPrefs` (read live from prefs each call, so unit changes apply immediately) and calls `updateMapWidget` for the 12 engine widgets (the efficiency widget, order 13, is updated separately via `updateEfficiency`). The unit label is sent in the widget `description` field. Runtime is shown as integer hours (`runtimeMin / 60`).
+- **Registration is retried.** `registerWidgets()` returns whether OsmAnd accepted all of them and sets `widgetsRegistered`; the service calls `ensureWidgetsRegistered()` every 5 s (`REGISTRATION_RETRY_TICKS`) until it sticks. OsmAnd rejects registration from a package it has not registered as a connected app yet, and binding with `BIND_AUTO_CREATE` only spawns its process — so without the retry, a service started before OsmAnd's map was ever opened stays broken for the whole session and every `updateMapWidget` returns false. `widgetsRegistered` resets in `connect()`, `disconnect()`, `onServiceDisconnected` and on `DeadObjectException`.
+- `updateData` formats values via `UnitPrefs` (read live from prefs each call, so unit changes apply immediately) and calls `updateMapWidget` for the 12 engine widgets (the efficiency widget, order 13, via `updateEfficiency`, and fuel remaining + range, orders 14–15, via `updateFuelRemainingAndRange`, are pushed separately from the 1 s loop). The unit label is sent in the widget `description` field. Runtime is shown as integer hours (`runtimeMin / 60`).
 - `DeadObjectException` on update → mark disconnected, unbind, `connect()` again.
 - On service destroy → remove widgets and unbind.
 - Icons are OsmAnd's built-in OBD drawables (`widget_obd_*_day/_night`), referenced by name — they must exist inside OsmAnd, not this app.
+- **Derived flag.** `WidgetDef.derived` (default `false`) is `true` for exactly `smartcraft_fuel_efficiency`, `smartcraft_fuel_remaining` and `smartcraft_range`. Both places that build an `AMapWidget` (`registerWidgets()` and `updateWidget()`) pass the title through `OsmAndBridge.menuTitle(title, derived)` (adds ` (est.)`) and the text through `OsmAndBridge.displayText(text, derived)` (adds a `·` middle-dot prefix, U+00B7). `displayText` never prefixes `--` or blank text, so stale/unavailable shows `--`, never `·--`. Both helpers are pure companion functions (tested in `OsmAndBridgeFormattingTest`). Titles are not persisted keys, so this does not affect widget IDs; the `description` (unit label) is unchanged. Mark any new calculated widget `derived = true`.
 - `connectAndRun()` and `clearAllWidgets()` are currently unused.
 
 Widget IDs (stable — OsmAnd persists user widget visibility by ID, so **do not rename**):
-`smartcraft_rpm, smartcraft_temp, smartcraft_voltage, smartcraft_fuel_flow, smartcraft_fuel_level, smartcraft_oil_pressure, smartcraft_runtime, smartcraft_fuel_used, smartcraft_gear, smartcraft_block_pressure, smartcraft_oil_temp, smartcraft_seawater_temp, smartcraft_fuel_efficiency`.
+`smartcraft_rpm, smartcraft_temp, smartcraft_voltage, smartcraft_fuel_flow, smartcraft_fuel_level, smartcraft_oil_pressure, smartcraft_runtime, smartcraft_fuel_used, smartcraft_gear, smartcraft_block_pressure, smartcraft_oil_temp, smartcraft_seawater_temp, smartcraft_fuel_efficiency, smartcraft_fuel_remaining, smartcraft_range`.
+
+Always **append** new widgets: `order` is derived from the position in `widgetDefs`, so inserting in the middle renumbers existing widgets.
 
 ### Shared state between Activity and Service
 There is no binding/IPC between them. `SmartCraftService.companion` holds `@Volatile` static fields (`isRunning`, `simulatorMode`, `osmAndConnected`, `bleStatus`, `bleDeviceName`, `bleRssi`, `fileLogging`) and the `debugLog` list (guard with `synchronized(debugLog)`). `MainActivity` polls these every 500 ms while resumed. `bleStatus` strings (`Receiving`, `Connected`, `Scanning`, `Connecting`, …) are matched literally in `MainActivity.updateUi()` for coloring — keep them in sync.
@@ -153,6 +168,7 @@ Logging: always use `SmartCraftService.log(category, msg)` with one of the categ
 | `flow_unit` | `"Lph"` / `"GPH"` | UnitPrefs |
 | `osmand_target` | `"auto"` / `"osmand"` / `"osmand_plus"` | UnitPrefs |
 | `efficiency_unit` | `"km/L"` (default) / `"L/100km"` / `"NM/L"` / `"L/NM"` / `"mpg"` (= `EfficiencyUnit.label`) | UnitPrefs |
+| `tank_capacity_l` | float litres, `0f` = unset | UnitPrefs |
 
 Changing stored string values breaks existing installs — add migration if needed.
 
@@ -177,7 +193,7 @@ For a BLE-sourced metric (for a derived one, follow the fuel-efficiency pattern 
 1. `SmartCraftParser`: add UUID constant, field on `SmartCraftData` (base unit), `when` branch with conversion.
 2. `SmartCraftService.dataCharUuids`: add the UUID (subscription order).
 3. `SmartCraftService.startSimulator`: generate a plausible value.
-4. `OsmAndBridge.widgetDefs`: add `WidgetDef` (new stable ID, title, OsmAnd `widget_obd_*` icon names) and an `updateWidget(...)` line in `updateData`. The `order` passed there must equal the def's position in `widgetDefs` + 1 (that's what `registerWidgets`/`pushStale` use). Appending after `smartcraft_fuel_efficiency` gives 14; add unit formatting to `UnitPrefs` if applicable.
+4. `OsmAndBridge.widgetDefs`: add `WidgetDef` (new stable ID, title, OsmAnd `widget_obd_*` icon names) and an `updateWidget(...)` line in `updateData`. The `order` passed there must equal the def's position in `widgetDefs` + 1 (that's what `registerWidgets`/`pushStale` use). Appending after `smartcraft_range` gives 16; add unit formatting to `UnitPrefs` if applicable.
 5. Tests in `SmartCraftParserTest`; update `README.md` and `PROTOCOL.md`.
 6. `./gradlew test lint assembleDebug`.
 
