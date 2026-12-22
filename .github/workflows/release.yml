@@ -46,13 +46,40 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > keystore.jks
           APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort -V | tail -1)
+          # --alignment-preserved is required for F-Droid reproducible builds: without it
+          # apksigner re-aligns the zip, so the signed APK differs from the unsigned one by
+          # more than the signature and F-Droid cannot copy our signature onto its own build.
+          # It needs build-tools 35+; failing loudly is better than publishing an APK F-Droid
+          # cannot verify.
           $APKSIGNER sign \
             --ks keystore.jks \
             --ks-pass "pass:$KEYSTORE_PASSWORD" \
             --ks-key-alias "$KEY_ALIAS" \
             --key-pass "pass:$KEY_PASSWORD" \
+            --alignment-preserved true \
             --out app/build/outputs/apk/release/osmand-smartcraft-${{ github.ref_name }}.apk \
             app/build/outputs/apk/release/app-release-unsigned.apk
+
+      - name: Verify the signed APK only adds a signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          python3 - "app/build/outputs/apk/release/app-release-unsigned.apk" \
+                    "app/build/outputs/apk/release/osmand-smartcraft-${{ github.ref_name }}.apk" <<'EOF'
+          import sys, zipfile
+          unsigned, signed = sys.argv[1], sys.argv[2]
+          u = {i.filename: i.header_offset for i in zipfile.ZipFile(unsigned).infolist()}
+          s = {i.filename: i.header_offset for i in zipfile.ZipFile(signed).infolist()}
+          missing = sorted(set(u) - set(s))
+          moved = sorted(n for n in u if n in s and u[n] != s[n])
+          if missing or moved:
+              print('Signing changed the APK layout, so F-Droid cannot verify it.')
+              print('  missing entries:', missing[:5])
+              print('  moved entries  :', len(moved), moved[:5])
+              sys.exit(1)
+          print('OK: all %d entries kept their offsets; only a signature was added.' % len(u))
+          EOF
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

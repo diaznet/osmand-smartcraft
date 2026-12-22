@@ -1,0 +1,5 @@
+Packaging fix, no functional changes.
+
+Release APKs are now signed without re-aligning the package, so the published APK differs from a build made from this source only by the signature. That lets F-Droid rebuild the app and verify it against this signature (reproducible builds).
+
+The store description now also lists the Fuel Remaining and Range widgets added in 1.1.0.
