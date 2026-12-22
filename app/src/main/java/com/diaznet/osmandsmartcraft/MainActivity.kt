@@ -7,10 +7,13 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -18,6 +21,7 @@ import android.widget.Switch
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -33,7 +37,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pressureUnitBtn: Button
     private lateinit var flowUnitBtn: Button
     private lateinit var efficiencyUnitBtn: Button
-    private lateinit var debugSwitch: Switch
+    private lateinit var tankCapacityInput: EditText
+    private lateinit var tankCapacityUnit: TextView
+    private lateinit var diagnosticsHeader: TextView
     private lateinit var fileLogSwitch: Switch
     private lateinit var fileLogPath: TextView
     private lateinit var debugPanel: LinearLayout
@@ -50,6 +56,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var unitPrefs: UnitPrefs
     private val handler = Handler(Looper.getMainLooper())
     private var refreshing = false
+    private var suppressTankWatcher = false
+    private var diagnosticsExpanded = false
 
     private val osmandTargetOptions = listOf("Auto", "OsmAnd", "OsmAnd+")
 
@@ -69,7 +77,9 @@ class MainActivity : AppCompatActivity() {
         pressureUnitBtn = findViewById(R.id.pressure_unit_btn)
         flowUnitBtn = findViewById(R.id.flow_unit_btn)
         efficiencyUnitBtn = findViewById(R.id.efficiency_unit_btn)
-        debugSwitch = findViewById(R.id.debug_switch)
+        tankCapacityInput = findViewById(R.id.tank_capacity_input)
+        tankCapacityUnit = findViewById(R.id.tank_capacity_unit)
+        diagnosticsHeader = findViewById(R.id.diagnostics_header)
         fileLogSwitch = findViewById(R.id.file_log_switch)
         fileLogPath = findViewById(R.id.file_log_path)
         debugPanel = findViewById(R.id.debug_panel)
@@ -111,10 +121,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupUnitButtons()
+        setupTankCapacityInput()
 
-        debugSwitch.setOnCheckedChangeListener { _, checked ->
-            debugPanel.visibility = if (checked) View.VISIBLE else View.GONE
-        }
+        setDiagnosticsExpanded(false)
+        diagnosticsHeader.setOnClickListener { setDiagnosticsExpanded(!diagnosticsExpanded) }
 
         fileLogSwitch.isChecked = SmartCraftService.fileLogging
         fileLogSwitch.setOnCheckedChangeListener { _, checked ->
@@ -226,6 +236,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * The capacity is always stored in litres; the field shows gallons when the fuel flow
+     * unit does, so [renderTankCapacity] is re-run whenever a unit button is tapped.
+     */
+    private fun setupTankCapacityInput() {
+        renderTankCapacity()
+        tankCapacityInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (suppressTankWatcher) return
+                val entered = s?.toString()?.replace(',', '.')?.toFloatOrNull() ?: 0f
+                unitPrefs.tankCapacityL = FuelRange.toLitres(entered, unitPrefs.volumeUnit)
+            }
+        })
+    }
+
+    private fun renderTankCapacity() {
+        val unit = unitPrefs.volumeUnit
+        tankCapacityUnit.text = unit.label
+        val capacity = unitPrefs.tankCapacityL
+        val shown = if (capacity <= 0f) "" else
+            String.format(Locale.US, "%.1f", FuelRange.convertVolume(capacity, unit)).removeSuffix(".0")
+        if (shown == tankCapacityInput.text.toString()) return
+        suppressTankWatcher = true
+        tankCapacityInput.setText(shown)
+        suppressTankWatcher = false
+    }
+
     private fun updateUnitButtonLabels() {
         tempUnitBtn.text = if (unitPrefs.tempUnit == UnitPrefs.TempUnit.CELSIUS) "°C" else "°F"
         pressureUnitBtn.text = when (unitPrefs.pressureUnit) {
@@ -235,6 +274,14 @@ class MainActivity : AppCompatActivity() {
         }
         flowUnitBtn.text = if (unitPrefs.flowUnit == UnitPrefs.FlowUnit.LPH) "L/h" else "gal/h"
         efficiencyUnitBtn.text = unitPrefs.efficiencyUnit.label
+        if (::tankCapacityInput.isInitialized) renderTankCapacity()
+    }
+
+    /** The diagnostics section replaces the old "Show debug" switch: collapsed, it also stops the log refresh. */
+    private fun setDiagnosticsExpanded(expanded: Boolean) {
+        diagnosticsExpanded = expanded
+        debugPanel.visibility = if (expanded) View.VISIBLE else View.GONE
+        diagnosticsHeader.text = if (expanded) "▾  DIAGNOSTICS" else "▸  DIAGNOSTICS"
     }
 
     private fun start() {
@@ -250,7 +297,7 @@ class MainActivity : AppCompatActivity() {
     private fun refresh() {
         if (!refreshing) return
         updateUi()
-        if (debugSwitch.isChecked) {
+        if (diagnosticsExpanded) {
             val filters = buildSet {
                 if (filterBle.isChecked) add("BLE")
                 if (filterAidl.isChecked) add("AIDL")

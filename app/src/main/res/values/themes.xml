@@ -8,4 +8,23 @@
         <item name="colorPrimaryDark">#0F0F1A</item>
         <item name="colorAccent">#4CAF50</item>
     </style>
+
+    <!-- Section heading inside the panels of the main screen. -->
+    <style name="SectionHeader">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">#8A91B4</item>
+        <item name="android:letterSpacing">0.08</item>
+    </style>
+
+    <!-- Caption above a unit toggle button, so the unit it applies to is obvious. -->
+    <style name="UnitCaption">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textColor">#888888</item>
+        <item name="android:layout_marginBottom">4dp</item>
+    </style>
 </resources>
