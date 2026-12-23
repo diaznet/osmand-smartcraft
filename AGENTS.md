@@ -47,8 +47,8 @@ Phone GPS ──LocationManager──▶ SpeedProvider ──▶ SmartCraftServi
 | `assets/` | README media only (not Android assets). |
 | `fastlane/metadata/android/en-US/` | F-Droid store listing: title, descriptions, icon, screenshots, `changelogs/<versionCode>.txt`. |
 | `LICENSE`, `NOTICE` | Apache-2.0; NOTICE carries the required attribution, OsmAnd AIDL interop note and trademark disclaimer. |
-| `graft/` (gitignored) | Local code-graph cache for the `graft` tool; regenerate with `graft build`. |
-| `.kiro/`, `.claude/`, `.mcp.json`, `.ignore` (gitignored, local only) | Agent tooling config for graft — see "Agent tooling" below. |
+| `.trail/` | Code-context graph for the `trail` tool: `learnings/` is committed, `cache/` is gitignored (rebuild with `trail build`). See "Agent tooling" below. |
+| `opencode.json` | Registers trail's MCP server for OpenCode. |
 | `icons_list.txt`, `local.properties` (gitignored) | Leftover investigation output / local SDK path. Not part of the build. |
 
 ## Build, test, run
@@ -201,21 +201,56 @@ For a BLE-sourced metric (for a derived one, follow the fuel-efficiency pattern 
 5. Tests in `SmartCraftParserTest`; update `README.md` and `PROTOCOL.md`.
 6. `./gradlew test lint assembleDebug`.
 
-## Agent tooling (graft)
+## Agent tooling (trail)
 
-The repo is indexed by [graft](https://www.npmjs.com/package/@nanonets/graft), a code-context graph stored in `graft/` (gitignored, rebuild with `graft build`; re-admitted to ripgrep search by `.ignore`). It's wired up for Kiro (`.kiro/settings/mcp.json`, steering rule `.kiro/steering/graft.md` with `inclusion: always`) and Claude Code (`.mcp.json`, `.claude/settings.json` hooks, `.claude/skills/graft`). All of them run the MCP server via `npx -y @nanonets/graft mcp`.
+The repo is indexed by [trail](https://www.npmjs.com/package/@trailhq/trail-code) (formerly published as `graft`): the graph cache lives in `.trail/cache/` (gitignored, rebuild with `trail build`), and `.trail/learnings/` (committed) records what past sessions decided or ruled out. OpenCode starts its MCP server from `opencode.json` (`trail mcp`). Commands are in the "Trail" section at the end of this file.
 
-Useful commands:
-- `graft map` gives an orientation overview.
-- `graft ask "<question>" --source` returns ranked nodes with the code spans inline.
-- `graft grep "<literal>"` finds every occurrence.
-- `graft callers <symbol> [--direction out] [--depth N]` shows call edges.
-- `graft skeleton <file>` lists signatures only.
-
-The codebase is small enough (8 Kotlin files) that reading files directly is also fine. Run `graft build` after significant changes.
+The codebase is small enough (8 Kotlin files) that reading files directly is also fine.
 
 ## Conventions
 
 - Kotlin, 4-space indent, compact one-line functions are common; comments are sparse. Java only for the AIDL Parcelables.
 - Commit messages: short imperative summaries (e.g. "Add OsmAnd+ support with auto-detect, version display, GitHub link").
 - Keep changes dependency-light (currently only core-ktx, appcompat, coroutines).
+
+<!-- trail:start -->
+## Trail — repo context graph
+
+This repo is indexed in `.trail/cache/`: small linked markdown nodes that explain each
+system and carry exact file:line spans, kept in sync with the code through git.
+
+For ANY task here — understanding how something works, finding where code lives,
+or scoping a change — get context from the graph before grepping or opening
+source files. Re-ask freely (it's cheap) and reuse literal identifiers you
+already have (symbol, error string, file name) as the query. New to this repo?
+Run `trail map` first — a token-budgeted orientation (dir clusters, hubs,
+hotspots), no LLM, no key.
+
+- Run `trail ask "<your question>" --source` → ranked nodes with the relevant
+  code spans inlined (each hit's ≤8-line crux by default; `--full` for whole
+  definitions when the crux isn't enough). Match the tool to the task shape:
+  for understanding or editing, the top node IS the answer — cite its
+  `covers:` file:line spans and edit straight from `--source`. For
+  exhaustive tasks ("every occurrence / every caller of this pattern"), ranked
+  results are top-N, not complete — run `trail grep "<literal>"` instead
+  (exhaustive over indexed files, grouped by enclosing symbol), falling back
+  to raw `grep -rn` only for unindexed files.
+- `trail skeleton <file>` → every definition's signature + span, ~10× cheaper
+  than reading the file; use it to skim an API surface.
+- `trail callers <symbol>` gives precomputed, exact edges — who calls this.
+  Add `--direction out` for what it calls, or `--depth N` to walk
+  transitively for the full blast radius. For structural questions, skip
+  ranking and use this directly.
+- Or browse: `.trail/cache/INDEX.md` lists every node; follow the links.
+- Monorepos and folders of multiple repos rank fairly across sub-projects —
+  hits carry `[scope/]` labels naming which one they're from. Narrow with
+  `trail ask "<task>" --in <scope>/` once you know where you're working.
+
+If a returned span is truncated ("+N more lines"), open the file at that exact
+range before finalizing. Only open source files when a node genuinely lacks a
+needed detail, and then at the exact file:line the node points to — never
+re-read whole files.
+
+After big code changes, refresh the graph with `trail build` (deterministic,
+no API key, $0).
+<!-- trail:end -->
