@@ -5,7 +5,7 @@
 Android app that reads Mercury SmartCraft engine data via Bluetooth LE and displays it as widgets in OsmAnd.
 
 <p align="center">
-  <img src="assets/app.jpg" width="75%">
+  <img src="assets/app.jpg" width="38%">
 </p>
 
 See it in action in OsmAnd:
