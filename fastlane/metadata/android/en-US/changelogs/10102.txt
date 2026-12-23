@@ -1,0 +1,5 @@
+Debug log timestamps show milliseconds again.
+
+They used to read "17:05:33.SSS" because the Android date formatter does not support that pattern letter and printed it literally. This affected both the log panel in the app and exported log files.
+
+No other changes to the app itself.
