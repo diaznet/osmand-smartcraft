@@ -42,7 +42,8 @@ Phone GPS ──LocationManager──▶ SpeedProvider ──▶ SmartCraftServi
 | `IDEAS.md` | Feature/metric backlog with code pointers. Not a roadmap; update the status table when an item ships. |
 | `app/lint-baseline.xml` | Lint baseline; existing warnings are accepted. |
 | `.github/workflows/ci.yml` | On push to `releasecandidate/**` and PRs to `main`: test → lint → assembleDebug → upload APK. |
-| `.github/workflows/release.yml` | On tag `v*`: test → assembleRelease → sign (if secrets) → GitHub Release. |
+| `.github/workflows/release.yml` | On tag `v*`: test → assembleRelease → sign (if secrets) → verify signing changed no zip offsets → GitHub Release. |
+| `.github/dependabot.yml` | Monthly grouped updates for GitHub Actions only. The `gradle` ecosystem is deliberately excluded — see `IDEAS.md` item 30. |
 | `assets/` | README media only (not Android assets). |
 | `fastlane/metadata/android/en-US/` | F-Droid store listing: title, descriptions, icon, screenshots, `changelogs/<versionCode>.txt`. |
 | `LICENSE`, `NOTICE` | Apache-2.0; NOTICE carries the required attribution, OsmAnd AIDL interop note and trademark disclaimer. |

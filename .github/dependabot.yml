@@ -1,0 +1,17 @@
+# Only the GitHub Actions used by ci.yml and release.yml are updated automatically.
+#
+# The gradle ecosystem is deliberately left out: androidx.core cannot go past 1.13.x while
+# compileSdk is 34, so those PRs would not compile, and AGP/Kotlin bumps change the generated
+# bytecode, which the F-Droid reproducible build depends on. Bump those by hand. Dependabot
+# never updates the Gradle wrapper either (./gradlew wrapper is manual).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # One PR for all of them instead of one per action.
+    groups:
+      actions:
+        patterns:
+          - "*"

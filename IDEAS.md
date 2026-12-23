@@ -299,11 +299,10 @@ Next to it, a second button for installing straight from this repository. Two op
 Keep the badges in a single centred `<p>` so they sit on one line, matching the existing
 centred screenshot block.
 
-### 30. Dependabot
-Not enabled. The case for it is **GitHub Actions**, not libraries: `actions/setup-java@v4` is
-already deprecated and four actions still run on Node 20 (visible as annotations on every
-release run). A `github-actions` ecosystem entry on a monthly schedule fixes that with almost
-no noise.
+### 30. Dependabot - *partly done*
+Enabled for **GitHub Actions only** (`.github/dependabot.yml`, monthly, all actions grouped
+into one PR). That was the real case for it: `actions/setup-java@v4` is already deprecated and
+four actions still run on Node 20, visible as annotations on every release run.
 
 The `gradle` ecosystem is the awkward one. `androidx.core:core-ktx` cannot go past 1.13.x
 while `compileSdk` is 34 (1.15 needs 35, 1.16 needs 36), so Dependabot would keep opening PRs
