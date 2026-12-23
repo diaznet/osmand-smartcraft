@@ -51,6 +51,15 @@ class SmartCraftService : Service() {
         val debugLog = mutableListOf<String>()
         private var fileLogger: java.io.FileWriter? = null
 
+        /**
+         * `android.text.format.DateFormat` does not support `S`, it emits the letters literally
+         * ("17:05:33.SSS"), so log timestamps use java.time (safe at minSdk 26) instead.
+         * `DateTimeFormatter` is immutable, unlike `SimpleDateFormat`, and `log()` is called from
+         * BLE callbacks and several coroutines.
+         */
+        private val LOG_TIME_FORMAT: java.time.format.DateTimeFormatter =
+            java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss.SSS", java.util.Locale.US)
+
         fun startFileLogging(context: android.content.Context) {
             try {
                 val dir = context.getExternalFilesDir(null)
@@ -76,7 +85,7 @@ class SmartCraftService : Service() {
         }
 
         fun log(category: String, msg: String) {
-            val line = "${android.text.format.DateFormat.format("HH:mm:ss.SSS", System.currentTimeMillis())} [$category] $msg"
+            val line = "${java.time.LocalTime.now().format(LOG_TIME_FORMAT)} [$category] $msg"
             synchronized(debugLog) {
                 debugLog.add(line)
                 if (debugLog.size > MAX_LOG_LINES) debugLog.removeAt(0)
